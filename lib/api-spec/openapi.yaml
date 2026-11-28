@@ -1,0 +1,401 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: schools
+    description: School tenant onboarding and authentication
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /schools:
+    get:
+      operationId: listSchools
+      tags: [schools]
+      summary: List schools for the super admin
+      security:
+        - schoolSession: []
+      responses:
+        "200":
+          description: School list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SchoolSummary"
+        "401":
+          description: Super admin session required
+    post:
+      operationId: createSchool
+      tags: [schools]
+      summary: Add a school
+      security:
+        - schoolSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchoolInput"
+      responses:
+        "201":
+          description: School created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolSummary"
+        "400":
+          description: Invalid school data
+        "401":
+          description: Super admin session required
+        "409":
+          description: School code already exists
+  /schools/lookup:
+    get:
+      operationId: lookupSchool
+      tags: [schools]
+      summary: Look up a school by code for login
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 20
+            pattern: "^[A-Za-z0-9]+$"
+      responses:
+        "200":
+          description: Public school login identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolIdentity"
+        "404":
+          description: School not found
+  /schools/{id}/status:
+    patch:
+      operationId: updateSchoolStatus
+      tags: [schools]
+      summary: Activate or suspend a school
+      security:
+        - schoolSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchoolStatusInput"
+      responses:
+        "200":
+          description: Updated school
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolSummary"
+        "400":
+          description: Invalid status
+        "401":
+          description: Super admin session required
+        "404":
+          description: School not found
+  /schools/superadmin/session:
+    get:
+      operationId: getSuperAdminSession
+      tags: [schools]
+      summary: Check the super admin session
+      security:
+        - schoolSession: []
+      responses:
+        "200":
+          description: Session is valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionStatus"
+        "401":
+          description: Session required
+    post:
+      operationId: loginSuperAdmin
+      tags: [schools]
+      summary: Start a super admin session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuperAdminLoginInput"
+      responses:
+        "200":
+          description: Session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionStatus"
+        "400":
+          description: Invalid PIN
+        "401":
+          description: Incorrect PIN
+        "429":
+          description: Too many attempts
+  /schools/admin/session:
+    get:
+      operationId: getSchoolAdminSession
+      tags: [schools]
+      summary: Check the school admin session
+      security:
+        - schoolSession: []
+      responses:
+        "200":
+          description: Current school admin identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolAdminSession"
+        "401":
+          description: Session required
+    post:
+      operationId: loginSchoolAdmin
+      tags: [schools]
+      summary: Start a school admin session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SchoolAdminLoginInput"
+      responses:
+        "200":
+          description: School admin session started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchoolAdminSession"
+        "400":
+          description: Invalid login details
+        "401":
+          description: Incorrect phone or PIN
+        "403":
+          description: School account is suspended
+        "404":
+          description: School not found
+        "429":
+          description: Too many login attempts
+  /schools/session/logout:
+    post:
+      operationId: logoutSession
+      tags: [schools]
+      summary: End the current session
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResult"
+components:
+  securitySchemes:
+    schoolSession:
+      type: apiKey
+      in: cookie
+      name: school_session
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    SchoolSummary:
+      type: object
+      required:
+        - id
+        - schoolCode
+        - schoolName
+        - address
+        - phone
+        - academicYear
+        - isActive
+      properties:
+        id:
+          type: integer
+        schoolCode:
+          type: string
+        schoolName:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        logoBase64:
+          type: ["string", "null"]
+        academicYear:
+          type: string
+        isActive:
+          type: boolean
+    SchoolIdentity:
+      type: object
+      required:
+        - schoolCode
+        - schoolName
+        - address
+        - academicYear
+        - isActive
+      properties:
+        schoolCode:
+          type: string
+        schoolName:
+          type: string
+        address:
+          type: string
+        logoBase64:
+          type: ["string", "null"]
+        academicYear:
+          type: string
+        isActive:
+          type: boolean
+    SchoolAdminSession:
+      type: object
+      required:
+        - schoolId
+        - schoolCode
+        - schoolName
+        - address
+        - academicYear
+        - isActive
+      properties:
+        schoolId:
+          type: integer
+        schoolCode:
+          type: string
+        schoolName:
+          type: string
+        address:
+          type: string
+        logoBase64:
+          type: ["string", "null"]
+        academicYear:
+          type: string
+        isActive:
+          type: boolean
+    SchoolInput:
+      type: object
+      required:
+        - schoolName
+        - schoolCode
+        - address
+        - phone
+        - academicYear
+        - adminPhone
+        - adminPin
+      properties:
+        schoolName:
+          type: string
+          minLength: 2
+          maxLength: 160
+        schoolCode:
+          type: string
+          minLength: 2
+          maxLength: 20
+          pattern: "^[A-Z0-9]+$"
+        address:
+          type: string
+          minLength: 2
+          maxLength: 240
+        phone:
+          type: string
+          minLength: 5
+          maxLength: 30
+        logoBase64:
+          type: ["string", "null"]
+          maxLength: 153599
+          pattern: "^data:image/(jpeg|png|webp);base64,"
+        academicYear:
+          type: string
+          minLength: 1
+          maxLength: 32
+        adminPhone:
+          type: string
+          pattern: "^[0-9]{10}$"
+        adminPin:
+          type: string
+          pattern: "^[0-9]{4}$"
+    SchoolStatusInput:
+      type: object
+      required:
+        - isActive
+      properties:
+        isActive:
+          type: boolean
+    SuperAdminLoginInput:
+      type: object
+      required:
+        - pin
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{4}$"
+    SchoolAdminLoginInput:
+      type: object
+      required:
+        - schoolCode
+        - phone
+        - pin
+      properties:
+        schoolCode:
+          type: string
+          minLength: 2
+          maxLength: 20
+          pattern: "^[A-Za-z0-9]+$"
+        phone:
+          type: string
+          pattern: "^[0-9]{10}$"
+        pin:
+          type: string
+          pattern: "^[0-9]{4}$"
+    SessionStatus:
+      type: object
+      required:
+        - authenticated
+        - role
+      properties:
+        authenticated:
+          type: boolean
+        role:
+          type: string
+          enum: [superadmin]
+    LogoutResult:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+
